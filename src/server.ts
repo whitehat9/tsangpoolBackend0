@@ -2,7 +2,7 @@ import express, { Application, Request, Response } from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import connectDB from "./config/dbConnection";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import corsOptions from "./config/corOptions";
 import { errorHandler, routeNotFound } from "./middleware/errorMiddleware";
 //Routes
@@ -61,11 +61,32 @@ app.use(cors(corsOptions));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Rate limiting (only applied to auth routes)
+// Cloud Run puts one proxy hop in front of the container. Without this, req.ip
+// is that proxy's address, so every user shares a single rate-limit bucket and
+// one busy morning locks the whole dealership out of login.
+app.set("trust proxy", 1);
+
+// Rate limiting (only applied to auth routes). Only *failed* attempts count,
+// and each account gets its own bucket per IP: staff at a branch share one
+// office IP, so counting every request per IP let a busy morning — or one
+// person mistyping a password — lock the whole branch out. A brute-force run
+// against a single account is still cut off after 100 failures.
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // limit each IP to 100 requests per windowMs
-  message: "Too many requests from this IP, please try again after 15 minutes",
+  max: 100, // failed attempts per account per IP per windowMs
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const account = String(req.body?.email ?? req.body?.phoneNumber ?? "")
+      .trim()
+      .toLowerCase();
+    return `${ipKeyGenerator(req.ip ?? "")}:${account}`;
+  },
+  // JSON so the client can show it — a plain string has no `.message`, and the
+  // login forms fall back to "check your connection".
+  message: {
+    success: false,
+    message: "Too many login attempts. Please try again after 15 minutes.",
+  },
 });
 
 // Health check endpoints (no rate limiting)

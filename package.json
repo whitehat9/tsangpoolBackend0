@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Nodejs + TS",
   "license": "ISC",
-  "author": "",
+  "author": "ilix",
   "type": "commonjs",
   "main": "server.js",
   "scripts": {

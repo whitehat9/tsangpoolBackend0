@@ -1,4 +1,5 @@
 import express from "express";
+import rateLimit from "express-rate-limit";
 import seedAdmin from "../../AdminPrivilege/seeder";
 import { protect, authorize } from "../../middleware/authmiddleware";
 import {
@@ -28,7 +29,20 @@ router.post("/service-admin/login", loginServiceAdmin);
 router.post("/part-admin/login", loginPartAdmin);
 router.post("/developer/login", loginDeveloper);
 router.post("/staff/login", loginStaff);
-router.post("/check-phone", checkOtpPhone);
+// check-phone tells an unauthenticated caller whether a number is a staff
+// account, so every request counts against a per-IP cap to stop bulk lookups.
+// Hitting it never blocks a login: the OTP form then lets the user request a
+// code anyway, and /otp-login still rejects unregistered numbers.
+const phoneCheckLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 50,
+  message: {
+    success: false,
+    message: "Too many phone lookups. Please try again in 15 minutes.",
+  },
+});
+
+router.post("/check-phone", phoneCheckLimiter, checkOtpPhone);
 router.post("/otp-login", otpLogin);
 
 // ===== LOGOUT (Protected — any authenticated role) =====

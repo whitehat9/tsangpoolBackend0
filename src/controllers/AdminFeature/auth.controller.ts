@@ -332,11 +332,19 @@ export const checkOtpPhone = asyncHandler(
     }
 
     const match = await findAccountByPhone(phoneNumber);
+    // Reported up front so the form doesn't spend an SMS on an account that
+    // /otp-login will refuse with "Account is deactivated" anyway.
+    const active = !!match && match.doc.isActive !== false;
 
     res.status(200).json({
       success: true,
       exists: !!match,
-      message: match ? "Phone number found" : "Phone number not found",
+      active,
+      message: !match
+        ? "Phone number not found"
+        : active
+          ? "Phone number found"
+          : "Account is deactivated",
     });
   },
 );
