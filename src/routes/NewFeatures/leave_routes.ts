@@ -18,22 +18,22 @@ router.use(protect);
 // Applicant routes
 router.post(
   "/apply",
-  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Staff"),
+  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Sales", "Finance"),
   applyLeave,
 );
 router.get(
   "/my",
-  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Staff"),
+  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Sales", "Finance"),
   getMyLeaves,
 );
 router.get(
   "/balance",
-  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Staff"),
+  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Sales", "Finance"),
   getLeaveBalance,
 );
 router.patch(
   "/:id/cancel",
-  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Staff"),
+  authorize("Branch-Admin", "Service-Admin", "Part-Admin", "Sales", "Finance"),
   cancelLeave,
 );
 

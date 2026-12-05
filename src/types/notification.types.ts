@@ -14,6 +14,7 @@ export const NOTIFICATION_TYPES = {
   SERVICE_INVOICE_UPLOAD: "service-invoice-upload",
   SALES_REPORT_UPLOAD: "sales-report-upload",
   JOB_CARD_INVOICE: "job-card-invoice",
+  SALE_FORM: "sale-form",
 } as const;
 
 export type NotificationType =

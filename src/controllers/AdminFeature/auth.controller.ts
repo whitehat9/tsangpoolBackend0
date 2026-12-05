@@ -6,6 +6,7 @@ import ServiceAdmin from "../../models/ServiceAdmin";
 import PartAdmin from "../../models/PartAdmin";
 import Developer from "../../models/Developer";
 import Staff from "../../models/Staff";
+import Finance from "../../models/Finance";
 import logger from "../../utils/logger";
 import { findAccountByPhone } from "../../utils/roleModels";
 import firebaseAdmin from "../../config/firebaseAdmin";
@@ -270,7 +271,7 @@ export const loginDeveloper = asyncHandler(
   },
 );
 
-// ─── Staff Login ─────────────────────────────────────────────────────────────
+// ─── Sales Login (Sales accounts live in the legacy Staff collection) ─────────────────────────────────────────────────────────────
 
 export const loginStaff = asyncHandler(async (req: Request, res: Response) => {
   const { phoneNumber, password } = req.body;
@@ -286,7 +287,7 @@ export const loginStaff = asyncHandler(async (req: Request, res: Response) => {
   const staff = await Staff.findOne({ phoneNumber }).select("+password");
 
   if (!staff || !(await staff.matchPassword(password))) {
-    logger.info(`Failed Staff login: ${phoneNumber}`);
+    logger.info(`Failed Sales login: ${phoneNumber}`);
     res.status(401).json({ success: false, message: "Invalid credentials" });
     return;
   }
@@ -298,7 +299,7 @@ export const loginStaff = asyncHandler(async (req: Request, res: Response) => {
 
   await staff.populate("branch", "branchName address");
   const token = staff.getSignedJwtToken();
-  logger.info(`Staff logged in: ${staff.phoneNumber}`);
+  logger.info(`Sales logged in: ${staff.phoneNumber}`);
 
   res.status(200).json({
     success: true,
@@ -309,13 +310,58 @@ export const loginStaff = asyncHandler(async (req: Request, res: Response) => {
       phoneNumber: staff.phoneNumber,
       branch: staff.branch,
       position: staff.position,
-      role: "Staff",
+      role: "Sales",
       token,
     },
   });
 });
 
-// ─── OTP Login (Super-Admin, Branch-Admin, Service-Admin, Part-Admin, Staff) ─
+// ─── Finance Login ─────────────────────────────────────────────────────────────
+
+export const loginFinance = asyncHandler(async (req: Request, res: Response) => {
+  const { phoneNumber, password } = req.body;
+
+  if (!phoneNumber || !password) {
+    res.status(400).json({
+      success: false,
+      message: "Phone number and password are required",
+    });
+    return;
+  }
+
+  const staff = await Finance.findOne({ phoneNumber }).select("+password");
+
+  if (!staff || !(await staff.matchPassword(password))) {
+    logger.info(`Failed Finance login: ${phoneNumber}`);
+    res.status(401).json({ success: false, message: "Invalid credentials" });
+    return;
+  }
+
+  if (!staff.isActive) {
+    res.status(403).json({ success: false, message: "Account is deactivated" });
+    return;
+  }
+
+  await staff.populate("branch", "branchName address");
+  const token = staff.getSignedJwtToken();
+  logger.info(`Finance logged in: ${staff.phoneNumber}`);
+
+  res.status(200).json({
+    success: true,
+    message: "Login successful",
+    data: {
+      id: staff._id,
+      name: staff.name,
+      phoneNumber: staff.phoneNumber,
+      branch: staff.branch,
+      position: staff.position,
+      role: "Finance",
+      token,
+    },
+  });
+});
+
+// ─── OTP Login (Super-Admin, Branch-Admin, Service-Admin, Part-Admin, Sales, Finance) ─
 // Phone number must already be registered on an existing role record (set at
 // account-creation time, or self-added via profile update). Unregistered
 // phone numbers are rejected — OTP proves phone ownership, not identity.
@@ -413,7 +459,7 @@ export const otpLogin = asyncHandler(async (req: Request, res: Response) => {
     data.phoneNumber = doc.phoneNumber;
     data.branch = doc.branch;
   }
-  if (role === "Staff") {
+  if (role === "Sales" || role === "Finance") {
     data.position = doc.position;
   }
 

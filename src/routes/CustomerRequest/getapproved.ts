@@ -47,7 +47,7 @@ router.get(
 router.get(
   "/with-bikes",
   protect,
-  authorize("Super-Admin", "Branch-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Sales"),
   getApplicationsWithBikes,
 );
 
@@ -56,7 +56,7 @@ router.get(
 router.get(
   "/all",
   protect,
-  authorize("Super-Admin", "Branch-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Sales"),
   getAllApplications,
 );
 

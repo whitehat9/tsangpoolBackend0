@@ -30,6 +30,7 @@ import accidentReports from "./routes/AdminFeature/accidentReport";
 //
 import leaveRoutes from "./routes/NewFeatures/leave_routes";
 import quotationRoutes from "./routes/NewFeatures/quotation_routes";
+import saleFormRoutes from "./routes/SaleForm/saleForm";
 import jobCardRoutes from "./routes/ServiceM/jobCard";
 import jobCardCatalogRoutes from "./routes/ServiceM/jobCardCatalog";
 import invoiceRoutes from "./routes/ServiceM/invoice_routes";
@@ -140,6 +141,7 @@ app.use("/api/messages", contactRoutes);
 //
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/quotations", quotationRoutes);
+app.use("/api/sale-forms", saleFormRoutes);
 app.use("/api/job-cards", jobCardRoutes);
 app.use("/api/job-card-catalog", jobCardCatalogRoutes);
 app.use("/api/invoices", invoiceRoutes);

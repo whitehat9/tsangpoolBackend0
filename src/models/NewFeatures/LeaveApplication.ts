@@ -7,7 +7,8 @@ export type ApplicantModel =
   | "BranchManager"
   | "ServiceAdmin"
   | "PartAdmin"
-  | "Staff";
+  | "Staff"
+  | "Finance";
 
 export interface ILeaveApplication extends Document {
   applicantId: mongoose.Types.ObjectId;
@@ -38,7 +39,7 @@ const LeaveApplicationSchema = new Schema<ILeaveApplication>(
     applicantModel: {
       type: String,
       required: true,
-      enum: ["BranchManager", "ServiceAdmin", "PartAdmin", "Staff"],
+      enum: ["BranchManager", "ServiceAdmin", "PartAdmin", "Staff", "Finance"],
     },
     applicantRole: {
       type: String,

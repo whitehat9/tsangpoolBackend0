@@ -61,7 +61,7 @@ export const DATASET_REGISTRY: Record<DatasetType, DatasetDefinition> = {
   "service-timetrack": {
     datasetType: "service-timetrack",
     label: "Service Time Track",
-    allowedRoles: [ROLES.SUPER_ADMIN, ROLES.SERVICE_ADMIN, ROLES.STAFF],
+    allowedRoles: [ROLES.SUPER_ADMIN, ROLES.SERVICE_ADMIN, ROLES.SALES],
     sourceFormats: ["xlsx"],
     joinKeys: ["jobCardNumber", "frameNumber"],
     fields: [

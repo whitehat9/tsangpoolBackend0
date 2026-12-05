@@ -98,7 +98,7 @@ StaffSchema.methods.matchPassword = async function (
 StaffSchema.methods.getSignedJwtToken = function (): string {
   return generateToken({
     id: this._id,
-    role: "Staff",
+    role: "Sales",
     branch: this.branch,
   });
 };

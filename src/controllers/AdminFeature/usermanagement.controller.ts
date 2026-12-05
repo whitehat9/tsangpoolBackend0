@@ -6,6 +6,7 @@ import ServiceAdmin from "../../models/ServiceAdmin";
 import PartAdmin from "../../models/PartAdmin";
 import Developer from "../../models/Developer";
 import Staff from "../../models/Staff";
+import Finance from "../../models/Finance";
 import Branch from "../../models/Branch";
 import logger from "../../utils/logger";
 import { generateRandomPassword } from "../../utils/generateID";
@@ -544,12 +545,12 @@ export const deletePartAdmin = asyncHandler(
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
-// STAFF MANAGEMENT (Branch-Admin only — scoped to their branch)
+// SALES MANAGEMENT (stored in the legacy Staff collection) (Branch-Admin only — scoped to their branch)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * @desc    Create Staff
- * @route   POST /api/admin/users/staff
+ * @desc    Create Sales user
+ * @route   POST /api/admin/users/sales
  * @access  Branch-Admin
  */
 export const createStaff = asyncHandler(async (req: Request, res: Response) => {
@@ -565,7 +566,7 @@ export const createStaff = asyncHandler(async (req: Request, res: Response) => {
 
   if (!req.user || !isBranchManager(req.user)) {
     res.status(403);
-    throw new Error("Only Branch-Admin can create Staff");
+    throw new Error("Only Branch-Admin can create Sales users");
   }
 
   const branchId = getUserBranch(req.user);
@@ -579,7 +580,7 @@ export const createStaff = asyncHandler(async (req: Request, res: Response) => {
   const existing = await Staff.findOne({ email: email.toLowerCase() });
   if (existing) {
     res.status(409);
-    throw new Error("A staff member with this email already exists");
+    throw new Error("A sales user with this email already exists");
   }
 
   if (await findAccountByPhone(phoneNumber)) {
@@ -606,18 +607,18 @@ export const createStaff = asyncHandler(async (req: Request, res: Response) => {
     name,
     phoneNumber,
     password,
-    role: "Staff",
+    role: "Sales",
     branchName: branchDoc.branchName,
     position,
-  }).catch((err) => logger.error("Welcome email failed for Staff:", err));
+  }).catch((err) => logger.error("Welcome email failed for Sales:", err));
 
   logger.info(
-    `Staff created: ${staff._id} (${position}) for branch ${branchDoc.branchName}`,
+    `Sales user created: ${staff._id} (${position}) for branch ${branchDoc.branchName}`,
   );
 
   res.status(201).json({
     success: true,
-    message: "Staff created successfully. Credentials sent via email.",
+    message: "Sales user created successfully. Credentials sent via email.",
     data: {
       id: staff._id,
       name: staff.name,
@@ -630,8 +631,8 @@ export const createStaff = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 /**
- * @desc    Get all Staff for Branch-Admin's branch
- * @route   GET /api/admin/users/staff
+ * @desc    Get all Sales users for Branch-Admin's branch
+ * @route   GET /api/admin/users/sales
  * @access  Branch-Admin, Super-Admin
  */
 export const getAllStaff = asyncHandler(async (req: Request, res: Response) => {
@@ -666,8 +667,8 @@ export const getAllStaff = asyncHandler(async (req: Request, res: Response) => {
 });
 
 /**
- * @desc    Delete Staff
- * @route   DELETE /api/admin/users/staff/:id
+ * @desc    Delete Sales user
+ * @route   DELETE /api/admin/users/sales/:id
  * @access  Branch-Admin (own branch only), Super-Admin
  */
 export const deleteStaff = asyncHandler(async (req: Request, res: Response) => {
@@ -675,13 +676,13 @@ export const deleteStaff = asyncHandler(async (req: Request, res: Response) => {
 
   if (!mongoose.Types.ObjectId.isValid(id)) {
     res.status(400);
-    throw new Error("Invalid Staff ID");
+    throw new Error("Invalid Sales user ID");
   }
 
   const staff = await Staff.findById(id);
   if (!staff) {
     res.status(404);
-    throw new Error("Staff not found");
+    throw new Error("Sales user not found");
   }
 
   // Branch-Admin can only delete staff from their own branch
@@ -694,11 +695,170 @@ export const deleteStaff = asyncHandler(async (req: Request, res: Response) => {
   }
 
   await Staff.findByIdAndDelete(id);
-  logger.info(`Staff deleted: ${staff.phoneNumber}`);
+  logger.info(`Sales user deleted: ${staff.phoneNumber}`);
 
   res.status(200).json({
     success: true,
-    message: "Staff deleted successfully",
+    message: "Sales user deleted successfully",
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FINANCE MANAGEMENT (Branch-Admin only — scoped to their branch)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * @desc    Create Finance user
+ * @route   POST /api/admin/users/finance
+ * @access  Branch-Admin
+ */
+export const createFinance = asyncHandler(async (req: Request, res: Response) => {
+  const { name, email, phoneNumber, address, position } = req.body;
+
+  validateRequiredFields(req.body, [
+    "name",
+    "email",
+    "phoneNumber",
+    "address",
+    "position",
+  ]);
+
+  if (!req.user || !isBranchManager(req.user)) {
+    res.status(403);
+    throw new Error("Only Branch-Admin can create Finance users");
+  }
+
+  const branchId = getUserBranch(req.user);
+  if (!branchId) {
+    res.status(400);
+    throw new Error("Branch-Admin must be assigned to a branch");
+  }
+
+  const branchDoc = await validateBranchExists(branchId.toString());
+
+  const existing = await Finance.findOne({ email: email.toLowerCase() });
+  if (existing) {
+    res.status(409);
+    throw new Error("A finance user with this email already exists");
+  }
+
+  if (await findAccountByPhone(phoneNumber)) {
+    res.status(409);
+    throw new Error("This phone number is already registered to another account");
+  }
+
+  const password = generateRandomPassword();
+
+  const staff = await Finance.create({
+    name,
+    email,
+    phoneNumber,
+    address,
+    position,
+
+    password,
+    branch: branchId,
+    createdBy: req.user._id,
+  });
+
+  sendWelcomeEmail({
+    to: email,
+    name,
+    phoneNumber,
+    password,
+    role: "Finance",
+    branchName: branchDoc.branchName,
+    position,
+  }).catch((err) => logger.error("Welcome email failed for Finance:", err));
+
+  logger.info(
+    `Finance user created: ${staff._id} (${position}) for branch ${branchDoc.branchName}`,
+  );
+
+  res.status(201).json({
+    success: true,
+    message: "Finance user created successfully. Credentials sent via email.",
+    data: {
+      id: staff._id,
+      name: staff.name,
+      email: staff.email,
+      phoneNumber: staff.phoneNumber,
+      password,
+      position: staff.position,
+      branch: branchDoc.branchName,
+    },
+  });
+});
+/**
+ * @desc    Get all Finance users for Branch-Admin's branch
+ * @route   GET /api/admin/users/finance
+ * @access  Branch-Admin, Super-Admin
+ */
+export const getAllFinance = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) {
+    res.status(401);
+    throw new Error("Not authorized");
+  }
+
+  const filter: Record<string, unknown> = {};
+
+  // Branch-Admin can only see staff from their own branch
+  if (isBranchManager(req.user)) {
+    filter.branch = getUserBranch(req.user);
+  }
+
+  // Super-Admin can optionally filter by branch via query param
+  if (isAdmin(req.user) && req.query.branch) {
+    filter.branch = req.query.branch;
+  }
+
+  const staff = await Finance.find(filter)
+    .select("-password")
+    .populate("branch", "branchName address")
+    .populate("createdBy", "name phoneNumber")
+    .sort({ createdAt: -1 });
+
+  res.status(200).json({
+    success: true,
+    count: staff.length,
+    data: staff,
+  });
+});
+
+/**
+ * @desc    Delete Finance user
+ * @route   DELETE /api/admin/users/finance/:id
+ * @access  Branch-Admin (own branch only), Super-Admin
+ */
+export const deleteFinance = asyncHandler(async (req: Request, res: Response) => {
+  const { id } = req.params;
+
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    res.status(400);
+    throw new Error("Invalid Finance user ID");
+  }
+
+  const staff = await Finance.findById(id);
+  if (!staff) {
+    res.status(404);
+    throw new Error("Finance user not found");
+  }
+
+  // Branch-Admin can only delete staff from their own branch
+  if (req.user && isBranchManager(req.user)) {
+    const branchId = getUserBranch(req.user);
+    if (staff.branch.toString() !== branchId?.toString()) {
+      res.status(403);
+      throw new Error("You can only delete staff from your own branch");
+    }
+  }
+
+  await Finance.findByIdAndDelete(id);
+  logger.info(`Finance user deleted: ${staff.phoneNumber}`);
+
+  res.status(200).json({
+    success: true,
+    message: "Finance user deleted successfully",
   });
 });
 

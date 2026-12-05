@@ -132,6 +132,7 @@ export const protectAdminOrCustomer = asyncHandler(
     const BranchManagerModel = require("../models/BranchManager").default;
     const ServiceAdminModel = require("../models/ServiceAdmin").default;
     const StaffModel = require("../models/Staff").default;
+    const FinanceModel = require("../models/Finance").default;
 
        let user =
       (await AdminModel.findById(decoded.id).select("-password")) ||
@@ -139,7 +140,8 @@ export const protectAdminOrCustomer = asyncHandler(
         .select("-password")
         .populate("branch", "name address")) ||
       (await ServiceAdminModel.findById(decoded.id).select("-password")) ||
-      (await StaffModel.findById(decoded.id).select("-password"));
+      (await StaffModel.findById(decoded.id).select("-password")) ||
+      (await FinanceModel.findById(decoded.id).select("-password"));
 
           if (user) {
             req.user = user;

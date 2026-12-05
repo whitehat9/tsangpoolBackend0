@@ -6,6 +6,7 @@ import ServiceAdmin from "../models/ServiceAdmin";
 import PartAdmin from "../models/PartAdmin";
 import Developer from "../models/Developer";
 import Staff from "../models/Staff";
+import Finance from "../models/Finance";
 import ErrorResponse, { ERROR_CODES } from "../utils/errorResponse";
 import { verifyToken } from "../utils/jwt";
 import { AuthenticatedUser, getUserRole, UserRole } from "../types/user.types";
@@ -13,7 +14,7 @@ import logger from "../utils/logger";
 
 /**
  * Resolve user from JWT across all role collections.
- * Order: Admin → BranchManager → ServiceAdmin → PartAdmin → Developer → Staff
+ * Order: Admin → BranchManager → ServiceAdmin → PartAdmin → Developer → Sales → Finance
  * Each collection lookup is short-circuited on first match.
  */
 export const protect = asyncHandler(
@@ -105,19 +106,35 @@ export const protect = asyncHandler(
         }
       }
 
-      // 6. Staff
+      // 6. Sales (stored in the legacy Staff collection)
       if (!user) {
         const staff = await Staff.findById(decoded.id)
           .select("-password")
           .populate("branch", "branchName address");
         if (staff) {
           Object.defineProperty(staff, "role", {
-            value: "Staff" as const,
+            value: "Sales" as const,
             writable: false,
             enumerable: true,
             configurable: true,
           });
           user = staff as unknown as AuthenticatedUser;
+        }
+      }
+
+      // 7. Finance
+      if (!user) {
+        const fin = await Finance.findById(decoded.id)
+          .select("-password")
+          .populate("branch", "branchName address");
+        if (fin) {
+          Object.defineProperty(fin, "role", {
+            value: "Finance" as const,
+            writable: false,
+            enumerable: true,
+            configurable: true,
+          });
+          user = fin as unknown as AuthenticatedUser;
         }
       }
 

@@ -33,7 +33,7 @@ router.post(
 router.get(
   "/admin",
   protect,
-  authorize("Super-Admin", "Branch-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Sales"),
   getAllValueAddedServices,
 );
 
@@ -61,7 +61,7 @@ router.get(
 router.get(
   "/admin/:id",
   protect,
-  authorize("Super-Admin", "Branch-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Sales"),
   getValueAddedServiceById,
 );
 

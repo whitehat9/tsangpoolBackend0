@@ -3,7 +3,7 @@ import crypto from "crypto";
 import mongoose, { Document, Schema } from "mongoose";
 import { nextSeq } from "../Counter";
 
-export type QuotationCreatorModel = "BranchManager" | "Staff";
+export type QuotationCreatorModel = "BranchManager" | "Staff" | "Finance";
 export type QuotationPricingType = "standard" | "variation";
 
 export interface IQuotationBikeSnapshot {
@@ -115,7 +115,7 @@ export interface IQuotation extends Document {
 
   createdBy: mongoose.Types.ObjectId;
   createdByModel: QuotationCreatorModel;
-  createdByRole: "Branch-Admin" | "Staff";
+  createdByRole: "Branch-Admin" | "Sales" | "Finance" | "Staff"; // "Staff" = legacy rows
   branch: mongoose.Types.ObjectId;
 
   createdAt: Date;
@@ -247,12 +247,12 @@ const QuotationSchema = new Schema<IQuotation>(
     createdByModel: {
       type: String,
       required: true,
-      enum: ["BranchManager", "Staff"],
+      enum: ["BranchManager", "Staff", "Finance"],
     },
     createdByRole: {
       type: String,
       required: true,
-      enum: ["Branch-Admin", "Staff"],
+      enum: ["Branch-Admin", "Sales", "Finance", "Staff"],
     },
     branch: {
       type: Schema.Types.ObjectId,

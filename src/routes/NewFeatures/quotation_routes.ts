@@ -23,10 +23,10 @@ router.use(protect);
 // Staff included because the model, CREATOR_MODEL_MAP and createQuotation have
 // always supported a Staff creator — only this guard kept them out. Staff is
 // branch-scoped by getQuotations/canAccessBranch like the other branch roles.
-router.use(authorize("Branch-Admin", "Super-Admin", "Staff"));
+router.use(authorize("Branch-Admin", "Super-Admin", "Sales", "Finance"));
 
 // The two destructive endpoints stay admin-only. Router-level middleware runs
-// first, so these narrower lists are what actually reject a Staff caller.
+// first, so these narrower lists are what actually reject a Sales/Finance caller.
 const adminOnly = authorize("Branch-Admin", "Super-Admin");
 
 router.post("/", createQuotation);

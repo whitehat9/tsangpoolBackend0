@@ -34,14 +34,14 @@ router.get(
 router.get(
   "/",
   protect,
-  authorize("Super-Admin", "Branch-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Sales"),
   getAllAccidentReports
 );
 
 router.get(
   "/:id",
   protect,
-  authorize("Super-Admin", "Branch-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Sales"),
   getAccidentReportById
 );
 

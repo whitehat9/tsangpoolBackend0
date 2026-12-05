@@ -5,7 +5,7 @@ import crypto from "crypto";
 
 import ErrorResponse from "../../utils/errorResponse";
 import AccidentReportModel from "../../models/AdminFeatures/AccidentReport";
-import { isStaff, getUserBranch, extractId } from "../../types/user.types";
+import { isSales, getUserBranch, extractId } from "../../types/user.types";
 
 // AR-XXXX-XXXX
 const generateReportId = (): string => {
@@ -115,7 +115,7 @@ export const getAllAccidentReports = asyncHandler(
     // Staff is pinned to its own branch — assigned last so a client-supplied
     // ?branchId= can't widen the scope. Super-Admin and Branch-Admin keep the
     // pre-existing behaviour of filtering only when branchId is passed.
-    if (req.user && isStaff(req.user)) {
+    if (req.user && isSales(req.user)) {
       filter.branch = getUserBranch(req.user);
     }
 
@@ -163,7 +163,7 @@ export const getAccidentReportById = asyncHandler(
     // an ID. 404 rather than 403: don't confirm the report exists.
     if (
       req.user &&
-      isStaff(req.user) &&
+      isSales(req.user) &&
       extractId((report as any).branch) !== getUserBranch(req.user)
     ) {
       throw new ErrorResponse("Report not found", 404);

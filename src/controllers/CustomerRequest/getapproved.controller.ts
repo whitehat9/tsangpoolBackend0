@@ -5,7 +5,7 @@ import mongoose from "mongoose";
 import logger from "../../utils/logger";
 import { notify } from "../../service/pushNotification.service";
 import { NotificationEvents } from "../../service/notificationTargeting";
-import { isStaff, getUserBranch } from "../../types/user.types";
+import { isSales, getUserBranch } from "../../types/user.types";
 
 /**
  * @desc    Submit a new GetApproved application
@@ -128,7 +128,7 @@ export const getAllApplications = asyncHandler(
     // $in rather than $or because the search filter below claims query.$or,
     // and a second assignment would clobber it. $in with null also matches
     // documents where the field is absent entirely.
-    if (req.user && isStaff(req.user)) {
+    if (req.user && isSales(req.user)) {
       query.branch = { $in: [getUserBranch(req.user), null] };
     }
 
@@ -644,7 +644,7 @@ export const getApplicationsWithBikes = asyncHandler(
     // Same branch clamp as getAllApplications — this backs the "Bike Enquiries"
     // tab of the same page, over the same collection, so it has to scope
     // identically or the two tabs would disagree about what Staff can see.
-    if (req.user && isStaff(req.user)) {
+    if (req.user && isSales(req.user)) {
       query.branch = { $in: [getUserBranch(req.user), null] };
     }
 

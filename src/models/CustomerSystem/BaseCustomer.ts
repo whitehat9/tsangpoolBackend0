@@ -10,7 +10,8 @@ export interface IBaseCustomer extends Document {
     | "otp"
     | "automatic_creation"
     | "branch_admin_manual"
-    | "new_csv_sales_report";
+    | "new_csv_sales_report"
+    | "sale_form_otp";
   // Set once a service-jobcard import records a PAID service against this
   // phone number — the customer's complimentary FREE_SERVICES (see
   // types/serviceBooking.types.ts) are no longer bookable once true.
@@ -56,6 +57,7 @@ const baseCustomerSchema = new Schema<IBaseCustomer>(
         "automatic_creation",
         "branch_admin_manual",
         "new_csv_sales_report",
+        "sale_form_otp",
       ],
       default: "otp",
     },

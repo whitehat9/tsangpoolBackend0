@@ -43,7 +43,8 @@ const LOGIN_PATH_BY_ROLE: Record<string, string> = {
   "Branch-Admin": "/manager-login",
   "Service-Admin": "/service-admin/login",
   "Part-Admin": "/part-admin/login",
-  Staff: "/staff-login",
+  Sales: "/sales/login",
+  Finance: "/finance-team/login",
   Developer: "/developer/login",
 };
 
@@ -115,8 +116,8 @@ export const sendWelcomeEmail = async (
             </p>
 
             <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f9f9;border-radius:6px;border:1px solid #e5e5e5;margin-bottom:24px;">
-              <tr><td style="padding:8px 12px;font-weight:600;color:#555;">Application ID</td><td style="padding:8px 12px;font-family:monospace;font-size:15px;">${payload.phoneNumber}</td></tr>
-              <tr><td style="padding:8px 12px;font-weight:600;color:#555;">Password</td><td style="padding:8px 12px;font-family:monospace;font-size:15px;">${payload.password}</td></tr>
+              <tr><td style="padding:8px 12px;font-weight:600;color:#555;">Application ID</td><td style="padding:8px 12px;"><span style="font-family:monospace;font-size:15px;-webkit-user-select:all;user-select:all;">${payload.phoneNumber}</span> <span style="font-size:11px;color:#999;">&nbsp;(click to select &amp; copy)</span></td></tr>
+              <tr><td style="padding:8px 12px;font-weight:600;color:#555;">Password</td><td style="padding:8px 12px;"><span style="font-family:monospace;font-size:15px;-webkit-user-select:all;user-select:all;">${payload.password}</span> <span style="font-size:11px;color:#999;">&nbsp;(click to select &amp; copy)</span></td></tr>
               ${branchLine}
               ${positionLine}
             </table>

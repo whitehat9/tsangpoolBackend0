@@ -26,7 +26,8 @@ const APPLICANT_MODEL_MAP: Record<string, ApplicantModel> = {
   "Branch-Admin": "BranchManager",
   "Service-Admin": "ServiceAdmin",
   "Part-Admin": "PartAdmin",
-  Staff: "Staff",
+  Sales: "Staff", // Sales accounts live in the Staff collection
+  Finance: "Finance",
 };
 
 function getApplicantModel(role: string): ApplicantModel {

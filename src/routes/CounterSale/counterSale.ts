@@ -33,7 +33,7 @@ router.post(
 // branch, enforced by getUserBranch in the stats controller)
 router.get(
   "/batches",
-  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Sales"),
   getCounterSaleBatches,
 );
 
@@ -41,7 +41,7 @@ router.get(
 // dashboard as /batches, so it carries the same role list.
 router.get(
   "/batches/by-date",
-  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Sales"),
   getCounterSaleBatchesByDate,
 );
 
@@ -61,14 +61,14 @@ router.delete(
 
 router.get(
   "/:id",
-  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Sales"),
   getCounterSaleById,
 );
 
 // Paginated list — keep last so it doesn't shadow the specific routes above
 router.get(
   "/",
-  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Staff"),
+  authorize("Super-Admin", "Branch-Admin", "Part-Admin", "Sales"),
   getAllCounterSales,
 );
 

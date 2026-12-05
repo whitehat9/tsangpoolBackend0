@@ -182,4 +182,49 @@ export const NotificationEvents = {
       ...(opts.invoiceId ? { invoiceId: opts.invoiceId } : {}),
     },
   }),
+
+  /** Sales submitted a sale form → the branch's Finance team does the final check. */
+  saleFormSubmitted: (opts: {
+    branch: Branch;
+    formId: string;
+    customerName?: string;
+  }): NotifyEvent => ({
+    audiences: [{ roles: [ROLES.FINANCE], branch: opts.branch }],
+    type: NOTIFICATION_TYPES.SALE_FORM,
+    title: "Sale form awaiting finance check",
+    body: opts.customerName
+      ? `${opts.customerName}'s sale form needs a final check and down payment.`
+      : "A sale form needs a final check and down payment.",
+    data: { route: "/finance-team/sale-forms", formId: opts.formId },
+  }),
+
+  /** Finance approved or returned a form → tell the branch's Sales team. */
+  saleFormReviewed: (opts: {
+    branch: Branch;
+    formId: string;
+    customerName?: string;
+    outcome: "approved" | "returned";
+  }): NotifyEvent => ({
+    audiences: [{ roles: [ROLES.SALES], branch: opts.branch }],
+    type: NOTIFICATION_TYPES.SALE_FORM,
+    title:
+      opts.outcome === "approved"
+        ? "Sale form approved by finance"
+        : "Sale form returned by finance",
+    body: `${opts.customerName || "A customer"}'s sale form was ${opts.outcome}.`,
+    data: { route: "/sales/sale-forms", formId: opts.formId },
+  }),
+
+  /** Sales asked to delete a form → the branch's Branch-Admin approves. */
+  saleFormDeleteRequested: (opts: {
+    branch: Branch;
+    formId: string;
+    customerName?: string;
+  }): NotifyEvent => ({
+    audiences: [{ roles: [ROLES.BRANCH_ADMIN], branch: opts.branch }],
+    type: NOTIFICATION_TYPES.SALE_FORM,
+    title: "Sale form deletion needs approval",
+    body: `A request to delete ${opts.customerName ? `${opts.customerName}'s` : "a"} sale form is waiting.`,
+    data: { route: "/manager/sale-forms", formId: opts.formId },
+  }),
 };

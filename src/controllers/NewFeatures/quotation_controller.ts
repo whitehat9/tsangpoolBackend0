@@ -23,13 +23,14 @@ import logger from "../../utils/logger";
 
 const CREATOR_MODEL_MAP: Record<string, QuotationCreatorModel> = {
   "Branch-Admin": "BranchManager",
-  Staff: "Staff",
+  Sales: "Staff", // Sales accounts live in the Staff collection
+  Finance: "Finance",
 };
 
 function getCreatorModel(role: string): QuotationCreatorModel {
   const model = CREATOR_MODEL_MAP[role];
   if (!model)
-    throw Object.assign(new Error("Only Branch-Admin or Staff can create quotations"), {
+    throw Object.assign(new Error("Only Branch-Admin, Sales or Finance can create quotations"), {
       statusCode: 403,
     });
   return model;
@@ -139,7 +140,7 @@ export const createQuotation = asyncHandler(
 
     const { bike, primaryImage } = await resolveBikeSnapshot(bikeId);
 
-    const userRole = (req.user as any).role ?? "Staff";
+    const userRole = (req.user as any).role ?? "Sales";
     const createdByModel = getCreatorModel(userRole);
     const branchId = getUserBranch(req.user);
 

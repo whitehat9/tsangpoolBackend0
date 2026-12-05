@@ -10,6 +10,7 @@ import {
   loginPartAdmin,
   loginDeveloper,
   loginStaff,
+  loginFinance,
   logout,
   checkOtpPhone,
   otpLogin,
@@ -28,7 +29,9 @@ router.post("/branch-admin/login", loginBranchAdmin);
 router.post("/service-admin/login", loginServiceAdmin);
 router.post("/part-admin/login", loginPartAdmin);
 router.post("/developer/login", loginDeveloper);
-router.post("/staff/login", loginStaff);
+router.post("/sales/login", loginStaff);
+router.post("/staff/login", loginStaff); // legacy path
+router.post("/finance/login", loginFinance);
 // check-phone tells an unauthenticated caller whether a number is a staff
 // account, so every request counts against a per-IP cap to stop bulk lookups.
 // Hitting it never blocks a login: the OTP form then lets the user request a
@@ -63,7 +66,8 @@ router.post(
     "Branch-Admin",
     "Service-Admin",
     "Part-Admin",
-    "Staff",
+    "Sales",
+    "Finance",
     "Developer",
   ),
   logout,
