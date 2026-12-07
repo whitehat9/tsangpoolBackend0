@@ -185,6 +185,9 @@ export const authorize = (...roles: UserRole[]) => {
     const userRole = getUserRole(req.user);
 
     if (!roles.includes(userRole)) {
+      logger.warn(
+        `Role "${userRole}" denied on ${req.method} ${req.originalUrl}`,
+      );
       return next(
         new ErrorResponse(
           `Role "${userRole}" is not authorized to access this route`,

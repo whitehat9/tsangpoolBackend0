@@ -158,8 +158,17 @@ function checkDateOfBirth(res: Response, incoming: unknown) {
   if (dob < MIN_DOB) fail(res, 400, "Date of birth cannot be before 1960");
 }
 
-/** Rows this user may see. Always branch-scoped except for Super-Admin. */
-function scopeFilter(user: AuthenticatedUser, branchQuery?: unknown, deleted = false) {
+/**
+ * Rows this user may see. Always branch-scoped except for Super-Admin.
+ * Sales only ever see forms they created themselves; other Sales users'
+ * forms are exposed only as a count (`branchSubmittedCount` on the list).
+ */
+function scopeFilter(
+  user: AuthenticatedUser,
+  branchQuery?: unknown,
+  deleted = false,
+  readOnly = false,
+) {
   // Deleted forms are visible only to the Branch-Admin (own branch) and Super-Admin.
   const showDeleted = deleted && (isAdmin(user) || isBranchManager(user));
   const filter: Record<string, unknown> = { isActive: !showDeleted };
@@ -175,9 +184,14 @@ function scopeFilter(user: AuthenticatedUser, branchQuery?: unknown, deleted = f
   return filter;
 }
 
-async function loadScoped(req: Request, res: Response, allowDeleted = false) {
+async function loadScoped(
+  req: Request,
+  res: Response,
+  allowDeleted = false,
+  readOnly = false,
+) {
   requireId(res, req.params.id);
-  const filter = scopeFilter(req.user!, req.query.branchId);
+  const filter = scopeFilter(req.user!, req.query.branchId, false, readOnly);
   // A deleted form stays readable to Branch-Admin / Super-Admin until it is purged.
   if (allowDeleted && (isAdmin(req.user!) || isBranchManager(req.user!))) delete filter.isActive;
   const form = await SaleForm.findOne({ ...filter, _id: req.params.id });
@@ -241,7 +255,7 @@ export const listSaleForms = asyncHandler(async (req: Request, res: Response) =>
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
 
-  const filter = scopeFilter(req.user!, req.query.branchId, deleted === "true");
+  const filter = scopeFilter(req.user!, req.query.branchId, deleted === "true", true);
   // Finance's scope already restricts status to submitted forms — a `status`
   // query may only narrow within that, never widen it to drafts.
   if (
@@ -273,25 +287,44 @@ export const listSaleForms = asyncHandler(async (req: Request, res: Response) =>
     ];
   }
 
-  const [data, total] = await Promise.all([
+  const [data, total, branchSubmitted] = await Promise.all([
     SaleForm.find(filter)
       .populate("branch", "branchName")
       .sort(deleted === "true" ? { deletedAt: -1 } : { updatedAt: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
     SaleForm.countDocuments(filter),
+    // Sales can't open other people's forms, only see how many the branch has
+    // sent to Finance and who sent them.
+    isSales(req.user!)
+      ? SaleForm.aggregate<{ _id: string; count: number }>([
+          {
+            $match: {
+              isActive: true,
+              branch: getUserBranch(req.user!),
+              status: { $in: [PENDING_FINANCE, RETURNED, FINANCE_APPROVED] },
+            },
+          },
+          { $group: { _id: "$createdByName", count: { $sum: 1 } } },
+          { $sort: { count: -1, _id: 1 } },
+        ])
+      : Promise.resolve(undefined),
   ]);
 
   res.status(200).json({
     success: true,
     data,
     pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    ...(branchSubmitted && {
+      branchSubmittedCount: branchSubmitted.reduce((n, r) => n + r.count, 0),
+      branchSubmittedBy: branchSubmitted.map((r) => ({ name: r._id || "—", count: r.count })),
+    }),
   });
 });
 
 /** @route GET /api/sale-forms/:id */
 export const getSaleForm = asyncHandler(async (req: Request, res: Response) => {
-  const form = await loadScoped(req, res, true);
+  const form = await loadScoped(req, res, true, true);
   await form.populate("branch", "branchName");
   res.status(200).json({ success: true, data: form });
 });
