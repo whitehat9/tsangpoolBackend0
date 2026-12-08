@@ -20,6 +20,10 @@ export const createValueAddedService = asyncHandler(
       benefits,
       isActive,
       applicableBranches,
+      category,
+      ccMin,
+      ccMax,
+      recommended,
     } = req.body;
 
     // Validate required fields
@@ -42,6 +46,10 @@ export const createValueAddedService = asyncHandler(
       priceStructure: {
         basePrice: Number(priceStructure.basePrice),
       },
+      ...(category ? { category } : {}),
+      ccMin: Number(ccMin) || 0,
+      ccMax: Number(ccMax) || 0,
+      recommended: Boolean(recommended),
       benefits: benefits || [],
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       applicableBranches: applicableBranches || [],

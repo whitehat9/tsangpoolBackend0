@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { BaseCustomerModel } from "../models/CustomerSystem/BaseCustomer";
 import { StockConceptModel as StockConcept } from "../models/BikeSystemModel2/StockConcept";
+import { StockConceptCSVModel as StockCSV } from "../models/BikeSystemModel3/StockConceptCSV";
 import type { ISaleForm } from "../models/SaleForm/SaleForm";
 
 type Outcome = NonNullable<ISaleForm["stockSync"]>["outcome"];
@@ -32,12 +33,106 @@ const toNumber = (v: string) => {
   return Number.isFinite(n) ? n : undefined;
 };
 
+export type StockLookup =
+  | { found: false }
+  | {
+      found: true;
+      model: string;
+      type: string;
+      colour: string;
+      /** Ex-showroom price as digits ("" when no stock record knows it). */
+      price: string;
+      /** Engine capacity ("" when unknown). */
+      cc: string;
+      frameNo: string;
+      engineNo: string;
+      status: string;
+      otherBranch: boolean;
+    };
+
+const escapeRx = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const digits = (n: unknown) => (Number(n) > 0 ? String(Math.round(Number(n))) : "");
+
+/** First csvData column whose header matches `rx` and holds a value. */
+function csvColumn(csvData: Record<string, unknown> | undefined, rx: RegExp): string {
+  for (const [k, v] of Object.entries(csvData ?? {})) {
+    if (rx.test(k) && v != null && String(v).trim()) return String(v).trim();
+  }
+  return "";
+}
+
 /**
- * Marks the bike on an approved sale form as Sold in Stock-Inventory
- * (StockConcept), matched on frame no. → chassisNumber (engine no. as fallback
- * when the frame no. is blank).
+ * Finds the bike in the dealer stock (StockConceptCSV, then StockConcept) by
+ * frame no. and/or engine no. — used to autofill the form while Sales types the
+ * numbers. The CSV stock carries model, colour and cost price only, so type,
+ * ex-showroom price and cc come from the next-best source: the same bike's
+ * StockConcept record, then any StockConcept of the same model.
+ */
+export async function lookupStock(
+  frameRaw: unknown,
+  engineRaw: unknown,
+  branch: unknown,
+): Promise<StockLookup> {
+  const frame = norm(frameRaw);
+  const engine = norm(engineRaw);
+  if (!frame && !engine) return { found: false };
+
+  const csv = await StockCSV.findOne({
+    $or: [...(frame ? [{ frameNumber: frame }] : []), ...(engine ? [{ engineNumber: engine }] : [])],
+    isActive: true,
+  }).lean();
+  const concept = await StockConcept.findOne({
+    $or: [...(frame ? [{ chassisNumber: frame }] : []), ...(engine ? [{ engineNumber: engine }] : [])],
+    isActive: true,
+  }).lean();
+  if (!csv && !concept) return { found: false };
+
+  const model = csv?.modelVariant ?? concept!.modelName;
+  let type = csvColumn(csv?.csvData, /^(bike\s*)?type$|^category$/i) || concept?.variant || concept?.category || "";
+  let price =
+    digits(csvColumn(csv?.csvData, /ex[\s_-]*showroom/i).replace(/[,₹\s]/g, "")) ||
+    digits(concept?.priceInfo?.exShowroomPrice);
+  let cc = digits(concept?.engineCC);
+
+  if (!price || !type || !cc) {
+    const sameModel = await StockConcept.findOne({
+      modelName: new RegExp(`^${escapeRx(model.trim())}$`, "i"),
+      isActive: true,
+      "priceInfo.exShowroomPrice": { $gt: 0 },
+    })
+      .sort({ updatedAt: -1 })
+      .lean();
+    price = price || digits(sameModel?.priceInfo?.exShowroomPrice);
+    type = type || sameModel?.variant || sameModel?.category || "";
+    cc = cc || digits(sameModel?.engineCC);
+  }
+
+  const status = csv?.stockStatus.status ?? concept!.stockStatus.status;
+  const branchId = csv?.stockStatus.branchId ?? concept!.stockStatus.branchId;
+  return {
+    found: true,
+    model,
+    type,
+    colour: csv?.color ?? concept!.color,
+    price,
+    cc,
+    frameNo: csv?.frameNumber ?? concept!.chassisNumber,
+    engineNo: csv?.engineNumber ?? concept!.engineNumber,
+    status,
+    otherBranch: String(branchId) !== String(branch),
+  };
+}
+
+type Claim = { outcome: Outcome; stockId?: mongoose.Types.ObjectId } | null;
+
+/**
+ * Marks the bike on an approved sale form as Sold in BOTH stock collections —
+ * the dealer stock (StockConceptCSV: frameNumber / engineNumber) and
+ * Stock-Inventory (StockConcept: chassisNumber / engineNumber) — matched on
+ * frame no. and/or engine no. A collection that doesn't hold the bike is
+ * skipped (null).
  *
- * The write is a single conditional update (only Available/Reserved rows), so
+ * Each write is a single conditional update (only Available/Reserved rows), so
  * two approvals racing for the same bike can't both sell it. A bike that can't
  * be matched never blocks the approval — the outcome is recorded on the form
  * for someone to reconcile.
@@ -51,38 +146,81 @@ export async function markStockSold(
   const engine = norm(form.vehicle?.engine_no);
   if (!frame && !engine) return { outcome: "NO_FRAME_NO" };
 
-  const byNumber = frame ? { chassisNumber: frame } : { engineNumber: engine };
-  const row = await StockConcept.findOne({ ...byNumber, isActive: true });
-  if (!row) return { outcome: "NOT_FOUND" };
-
-  if (String(row.stockStatus.branchId) !== String(form.branch))
-    return { outcome: "OTHER_BRANCH", stockId: row._id as mongoose.Types.ObjectId };
-
   const now = new Date();
-  const claimed = await StockConcept.findOneAndUpdate(
-    { _id: row._id, "stockStatus.status": { $in: ["Available", "Reserved"] } },
-    {
-      $set: {
-        "stockStatus.status": "Sold",
-        "stockStatus.location": "Customer",
-        "stockStatus.lastUpdated": now,
-        "stockStatus.updatedBy": approvedBy,
-        "salesInfo.soldTo": customerId,
-        "salesInfo.soldDate": now,
-        "salesInfo.salePrice": toNumber(form.vehicle?.ex_showroom_price),
-        "salesInfo.salesPerson": form.createdBy,
-        "salesInfo.invoiceNumber": form.applicationNo || undefined,
-      },
-    },
-    { new: true },
-  );
-  if (claimed) return { outcome: "SOLD", stockId: claimed._id as mongoose.Types.ObjectId };
+  const price = toNumber(form.vehicle?.ex_showroom_price);
+  const sameBuyer = (soldTo: unknown) => String(soldTo ?? "") === String(customerId);
+  const otherBranch = (branchId: unknown) => String(branchId) !== String(form.branch);
 
-  // Not claimable: either already sold to this very customer (a retried
-  // approval) or genuinely sold to someone else.
-  const sameBuyer = String(row.salesInfo?.soldTo ?? "") === String(customerId);
-  return {
-    outcome: sameBuyer ? "SOLD" : "ALREADY_SOLD",
-    stockId: row._id as mongoose.Types.ObjectId,
+  const claimCsv = async (): Promise<Claim> => {
+    const or = [
+      ...(frame ? [{ frameNumber: frame }] : []),
+      ...(engine ? [{ engineNumber: engine }] : []),
+    ];
+    const row = await StockCSV.findOne({ $or: or, isActive: true });
+    if (!row) return null;
+    const stockId = row._id as mongoose.Types.ObjectId;
+    if (otherBranch(row.stockStatus.branchId)) return { outcome: "OTHER_BRANCH", stockId };
+
+    const claimed = await StockCSV.findOneAndUpdate(
+      { _id: row._id, "stockStatus.status": { $in: ["Available", "Reserved"] } },
+      {
+        $set: {
+          "stockStatus.status": "Sold",
+          "stockStatus.location": "CUSTOMER",
+          "stockStatus.updatedBy": approvedBy,
+          "salesInfo.soldTo": customerId,
+          "salesInfo.soldDate": now,
+          "salesInfo.salePrice": price,
+          "salesInfo.invoiceNumber": form.applicationNo || undefined,
+        },
+      },
+      { new: true },
+    );
+    if (claimed) return { outcome: "SOLD", stockId };
+    return { outcome: sameBuyer(row.salesInfo?.soldTo) ? "SOLD" : "ALREADY_SOLD", stockId };
   };
+
+  const claimConcept = async (): Promise<Claim> => {
+    const or = [
+      ...(frame ? [{ chassisNumber: frame }] : []),
+      ...(engine ? [{ engineNumber: engine }] : []),
+    ];
+    const row = await StockConcept.findOne({ $or: or, isActive: true });
+    if (!row) return null;
+    const stockId = row._id as mongoose.Types.ObjectId;
+    if (otherBranch(row.stockStatus.branchId)) return { outcome: "OTHER_BRANCH", stockId };
+
+    const claimed = await StockConcept.findOneAndUpdate(
+      { _id: row._id, "stockStatus.status": { $in: ["Available", "Reserved"] } },
+      {
+        $set: {
+          "stockStatus.status": "Sold",
+          "stockStatus.location": "Customer",
+          "stockStatus.lastUpdated": now,
+          "stockStatus.updatedBy": approvedBy,
+          "salesInfo.soldTo": customerId,
+          "salesInfo.soldDate": now,
+          "salesInfo.salePrice": price,
+          "salesInfo.salesPerson": form.createdBy,
+          "salesInfo.invoiceNumber": form.applicationNo || undefined,
+        },
+      },
+      { new: true },
+    );
+    if (claimed) return { outcome: "SOLD", stockId };
+    return { outcome: sameBuyer(row.salesInfo?.soldTo) ? "SOLD" : "ALREADY_SOLD", stockId };
+  };
+
+  const results = (await Promise.all([claimCsv(), claimConcept()])).filter(
+    (r): r is NonNullable<Claim> => r !== null,
+  );
+  if (!results.length) return { outcome: "NOT_FOUND" };
+
+  // One outcome for the form: a sale in either collection wins, then the most
+  // informative reason it didn't happen.
+  for (const o of ["SOLD", "ALREADY_SOLD", "OTHER_BRANCH"] as const) {
+    const hit = results.find((r) => r.outcome === o);
+    if (hit) return hit;
+  }
+  return results[0]!;
 }

@@ -44,8 +44,18 @@ export const createStockItem = asyncHandler(
       throw new Error("Please provide all required fields");
     }
 
-    const normalizedEngine = engineNumber.toUpperCase();
-    const normalizedChassis = chassisNumber.toUpperCase();
+    // Same rules as the sale form: separators stripped, upper-cased.
+    const normalizedEngine = String(engineNumber).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+    const normalizedChassis = String(chassisNumber).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+
+    if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(normalizedChassis)) {
+      res.status(400);
+      throw new Error("Chassis number must be 17 letters/digits (no I, O or Q)");
+    }
+    if (!/^([A-Z0-9]{13}|[A-Z0-9]{15})$/.test(normalizedEngine)) {
+      res.status(400);
+      throw new Error("Engine number must be 13 or 15 letters/digits");
+    }
 
     const [duplicateInManual, duplicateInCSV] = await Promise.all([
       StockConceptModel.findOne({

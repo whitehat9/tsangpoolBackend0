@@ -1,5 +1,6 @@
 import { SalesReportModel } from "../models/SalesReport";
 import { ServiceInvoiceModel } from "../models/ServiceInvoice/ServiceInvoice";
+import SaleForm, { SALE_FORM_STATUS } from "../models/SaleForm/SaleForm";
 import { CustomerVehicleModel } from "../models/BikeSystemModel2/CustomerVehicleModel";
 import { normalizePhone } from "./salesReport.service";
 
@@ -18,12 +19,15 @@ import { normalizePhone } from "./salesReport.service";
  *                   (StockConceptCSV)
  *   service-upload  a service Tax Invoice PDF was imported against their
  *                   mobile number
+ *   sales-finance   a Sale Form Sales filled in was approved by Finance, which
+ *                   registers the customer (see saleFormStockSync.service.ts)
  */
 export const CUSTOMER_SOURCE_TAGS = [
   "sales-report",
   "manual-assign",
   "csv-assign",
   "service-upload",
+  "sales-finance",
 ] as const;
 
 export type CustomerSourceTag = (typeof CUSTOMER_SOURCE_TAGS)[number];
@@ -38,6 +42,7 @@ export interface CustomerSourceIndex {
   servicePhones: Set<string>;
   manualAssignIds: Set<string>;
   csvAssignIds: Set<string>;
+  saleFormIds: Set<string>;
 }
 
 /**
@@ -82,6 +87,7 @@ export async function buildCustomerSourceIndex(): Promise<CustomerSourceIndex> {
     serviceMobiles,
     manualAssignIds,
     csvAssignIds,
+    saleFormIds,
   ] = await Promise.all([
     SalesReportModel.distinct("customerId", {
       isActive: true,
@@ -97,6 +103,11 @@ export async function buildCustomerSourceIndex(): Promise<CustomerSourceIndex> {
     }),
     CustomerVehicleModel.distinct("customer", { stockType: "StockConcept" }),
     CustomerVehicleModel.distinct("customer", { stockType: "StockConceptCSV" }),
+    SaleForm.distinct("customer_id", {
+      isActive: true,
+      status: SALE_FORM_STATUS.FINANCE_APPROVED,
+      customer_id: { $ne: null },
+    }),
   ]);
 
   return {
@@ -105,6 +116,7 @@ export async function buildCustomerSourceIndex(): Promise<CustomerSourceIndex> {
     servicePhones: normalizedPhoneSet(serviceMobiles),
     manualAssignIds: idSet(manualAssignIds),
     csvAssignIds: idSet(csvAssignIds),
+    saleFormIds: idSet(saleFormIds),
   };
 }
 
@@ -130,6 +142,8 @@ export function customerSourceFilter(
       return { _id: { $in: [...index.manualAssignIds] } };
     case "csv-assign":
       return { _id: { $in: [...index.csvAssignIds] } };
+    case "sales-finance":
+      return { _id: { $in: [...index.saleFormIds] } };
   }
 }
 
@@ -147,6 +161,7 @@ export function customerSourceTags(
   if (index.manualAssignIds.has(id)) tags.push("manual-assign");
   if (index.csvAssignIds.has(id)) tags.push("csv-assign");
   if (index.servicePhones.has(phone)) tags.push("service-upload");
+  if (index.saleFormIds.has(id)) tags.push("sales-finance");
 
   return tags;
 }

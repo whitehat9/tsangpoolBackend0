@@ -8,6 +8,14 @@ export interface IValueAddedService extends Document {
   // Coverage Details
   coverageYears: number;
 
+  /** Which sale-form slot this plan fills; inferred from serviceName when unset. */
+  category?: "EW" | "AMC" | "JOY_CLUB" | "RSA";
+  /** Engine-cc slab it applies to; 0 = no lower / upper limit. */
+  ccMin?: number;
+  ccMax?: number;
+  /** Admin-flagged "best option" for its category + cc slab. */
+  recommended?: boolean;
+
   // Price Structure
   priceStructure: {
     basePrice: number;

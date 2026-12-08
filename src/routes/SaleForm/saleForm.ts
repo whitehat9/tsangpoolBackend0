@@ -13,6 +13,9 @@ import {
   verifyCustomerOtp,
   exportSalesRecords,
   listFormOptions,
+  stockLookup,
+  vasOptions,
+  updateMembership,
   addFormOption,
   deleteFormOption,
 } from "../../controllers/SaleForm/saleForm.controller";
@@ -31,6 +34,8 @@ router.get("/export", authorize("Finance", "Branch-Admin", "Super-Admin"), expor
 
 // Saved pick-lists for the form fields (district, model, colour…). Literal
 // paths, so they too sit above "/:id".
+router.get("/stock-lookup", authorize("Sales", "Branch-Admin"), stockLookup);
+router.get("/vas-options", authorize("Sales", "Branch-Admin"), vasOptions);
 router.get("/options", authorize("Sales", "Branch-Admin"), listFormOptions);
 router.post("/options", authorize("Sales", "Branch-Admin"), addFormOption);
 router.delete("/options/:optionId", authorize("Branch-Admin"), deleteFormOption);
@@ -40,6 +45,7 @@ router.get("/:id", authorize("Sales", "Finance", "Branch-Admin", "Super-Admin"),
 router.patch("/:id", authorize("Sales", "Branch-Admin"), updateSaleForm);
 router.delete("/:id", authorize("Branch-Admin"), deleteSaleForm);
 
+router.patch("/:id/membership", authorize("Sales", "Finance", "Branch-Admin"), updateMembership);
 router.post("/:id/submit", authorize("Sales", "Branch-Admin"), submitSaleForm);
 router.post("/:id/finance-review", authorize("Finance"), financeReviewSaleForm);
 router.post("/:id/customer-otp/verify", authorize("Finance"), verifyCustomerOtp);

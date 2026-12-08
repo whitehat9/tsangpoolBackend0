@@ -19,6 +19,7 @@
     "invoice:migrate-pending": "ts-node src/scripts/migratePendingStock.ts",
     "visitor:seed": "ts-node src/scripts/seedVisitorCount.ts",
     "admin:seed": "ts-node src/scripts/seedSuperAdmin.ts",
+    "vas:seed": "ts-node src/scripts/seedVasPlans.ts",
     "sales-report:backfill-customers": "ts-node src/scripts/backfillSalesReportCustomers.ts"
   },
   "dependencies": {

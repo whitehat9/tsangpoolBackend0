@@ -92,6 +92,7 @@ export const SALE_FORM_FIELDS = {
       "battery_no",
       "booklet_no",
       "ex_showroom_price",
+      "cc",
       "frame_no",
       "engine_no",
     ],
@@ -106,7 +107,7 @@ export const SALE_FORM_FIELDS = {
   // Price (₹, digits) per ticked accessory, same keys as `accessories`.
   accessory_prices: { string: ACCESSORY_KEYS },
   finance: {
-    string: ["financer_name", "mop", "finance_or_cash", "mode_of_payment"],
+    string: ["financer_name", "total_price", "finance_or_cash", "mode_of_payment"],
   },
   nominee: { string: ["name", "relation"] },
   verification: {
@@ -143,6 +144,8 @@ export interface ISaleForm extends Document {
   accessory_prices: Record<string, string>;
   /** Accessories not on the checklist: a name and a price each. */
   extra_accessories: { name: string; price: string }[];
+  /** The VAS plan picked for each ticked membership box (snapshot of name + price). */
+  vas_plans: { key: string; vasId: mongoose.Types.ObjectId; name: string; years: number; price: number }[];
   finance: Record<string, string>;
   nominee: Record<string, string>;
   verification: Record<string, string | boolean>;
@@ -217,6 +220,21 @@ const SaleFormSchema = new Schema<ISaleForm>(
           {
             name: { type: String, trim: true, maxlength: 60, default: "" },
             price: { type: String, trim: true, maxlength: 5, default: "" },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    vas_plans: {
+      type: [
+        new Schema(
+          {
+            key: { type: String, enum: ["ew", "amc", "joy_club", "rsa"], required: true },
+            vasId: { type: Schema.Types.ObjectId, ref: "ValueAddedService", required: true },
+            name: { type: String, trim: true, maxlength: 100, default: "" },
+            years: { type: Number, default: 0 },
+            price: { type: Number, default: 0 },
           },
           { _id: false },
         ),

@@ -6,6 +6,7 @@ import { BaseCustomerModel } from "../../models/CustomerSystem/BaseCustomer";
 import { CustomerProfileModel } from "../../models/CustomerSystem/CustomerProfile";
 import { CustomerVehicleModel } from "../../models/BikeSystemModel2/CustomerVehicleModel";
 import { ServiceInvoiceModel } from "../../models/ServiceInvoice/ServiceInvoice";
+import SaleForm, { SALE_FORM_STATUS } from "../../models/SaleForm/SaleForm";
 import { SalesReportModel } from "../../models/SalesReport";
 import { normalizePhone } from "../../service/salesReport.service";
 import {
@@ -379,7 +380,7 @@ export const getNewCustomers = asyncHandler(
 
     const customerIds = customers.map((c) => c._id);
     const phoneNumbers = customers.map((c) => c.phoneNumber);
-    const [profiles, vehicles, invoiceRows, salesRows] = await Promise.all([
+    const [profiles, vehicles, invoiceRows, salesRows, saleFormRows] = await Promise.all([
       CustomerProfileModel.find({ customer: { $in: customerIds } }).select(
         "customer firstName lastName",
       ),
@@ -410,7 +411,22 @@ export const getNewCustomers = asyncHandler(
       })
         .select("customerId customerMobile customerFirstName customerLastName")
         .sort({ createdAt: -1 }),
+      // Customers registered by a Finance-approved Sale Form: the form carries
+      // their name and the warranty / membership plans Sales sold them.
+      SaleForm.find({
+        isActive: true,
+        status: SALE_FORM_STATUS.FINANCE_APPROVED,
+        customer_id: { $in: customerIds },
+      })
+        .select("customer_id customer.name application.application_no membership vas_plans")
+        .sort({ createdAt: -1 })
+        .lean(),
     ]);
+    const saleFormByCustomer = new Map<string, (typeof saleFormRows)[number]>();
+    for (const row of saleFormRows) {
+      const key = String(row.customer_id);
+      if (!saleFormByCustomer.has(key)) saleFormByCustomer.set(key, row);
+    }
 
     const profileByCustomer = new Map(
       profiles.map((p) => [p.customer.toString(), p]),
@@ -460,7 +476,18 @@ export const getNewCustomers = asyncHandler(
           salesNameByKey.get(c._id.toString()) ||
           salesNameByKey.get(c.phoneNumber) ||
           invoiceNameByPhone.get(c.phoneNumber) ||
+          saleFormByCustomer.get(c._id.toString())?.customer?.name ||
           null,
+        saleForm: (() => {
+          const f = saleFormByCustomer.get(c._id.toString());
+          if (!f) return null;
+          return {
+            _id: f._id,
+            applicationNo: f.application?.application_no ?? "",
+            membership: f.membership,
+            vasPlans: f.vas_plans ?? [],
+          };
+        })(),
         sources: customerSourceTags(c, sourceIndex),
         hasVehicle: vehicleCustomerIds.has(c._id.toString()),
         vehicleSummary: (() => {

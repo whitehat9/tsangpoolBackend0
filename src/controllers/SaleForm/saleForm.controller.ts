@@ -22,7 +22,8 @@ import logger from "../../utils/logger";
 import SaleFormOption, { OPTION_FIELDS, type OptionField } from "../../models/SaleForm/SaleFormOption";
 import admin from "../../config/firebaseAdmin";
 import { nextApplicationNo } from "../../service/saleFormNumber.service";
-import { markStockSold, registerSaleCustomer } from "../../service/saleFormStockSync.service";
+import { resolveVasPlans, vasOptionsFor } from "../../service/saleFormVas.service";
+import { lookupStock, markStockSold, registerSaleCustomer } from "../../service/saleFormStockSync.service";
 
 const { DRAFT, PENDING_FINANCE, RETURNED, FINANCE_APPROVED } = SALE_FORM_STATUS;
 
@@ -76,7 +77,7 @@ function sanitizeBody(body: any): Record<string, string | boolean> {
 /** Digits-only / upper-case-alphanumeric clean-up, so a pasted "ME4JK44 0LTW 115 627"
  *  or "9876 543 210" is stored without separators. */
 function normaliseFormats(out: Record<string, string | boolean>) {
-  for (const k of ["customer.mobile_no", "customer.pin_code", "vehicle.ex_showroom_price"])
+  for (const k of ["customer.mobile_no", "customer.pin_code", "vehicle.ex_showroom_price", "vehicle.cc", "finance.total_price"])
     if (typeof out[k] === "string") out[k] = (out[k] as string).replace(/\D/g, "");
   for (const k of Object.keys(out))
     if (k.startsWith("accessory_prices.") && typeof out[k] === "string") out[k] = (out[k] as string).replace(/\D/g, "");
@@ -95,6 +96,8 @@ const FORMAT_RULES: [path: string, rx: RegExp, message: string][] = [
     /^\d{1,5}$/,
     `${ACCESSORY_LABELS[k]} price can be at most 5 digits`,
   ]),
+  ["finance.total_price", /^\d{1,8}$/, "Total price can be at most 8 digits"],
+  ["vehicle.cc", /^\d{2,4}$/, "Engine CC must be 2 to 4 digits"],
   ["vehicle.frame_no", /^[A-HJ-NPR-Z0-9]{17}$/, "Frame number must be 17 letters/digits (no I, O or Q)"],
   ["vehicle.engine_no", /^([A-Z0-9]{13}|[A-Z0-9]{15})$/, "Engine number must be 13 or 15 letters/digits"],
 ];
@@ -118,6 +121,14 @@ function sanitizeExtraAccessories(res: Response, body: any): { name: string; pri
     out.push({ name, price });
   }
   return out;
+}
+
+/** The chosen VAS plans, re-read from the database; undefined when the body has none. */
+async function sanitizeVasPlans(res: Response, body: any) {
+  if (body?.vas_plans === undefined) return undefined;
+  const plans = await resolveVasPlans(body.vas_plans);
+  if (!plans) fail(res, 400, "One of the selected warranty / membership plans is not valid");
+  return plans;
 }
 
 /** Rejects a malformed value. Blank is fine (every field is optional), and on an
@@ -238,6 +249,8 @@ export const createSaleForm = asyncHandler(async (req: Request, res: Response) =
   for (const [path, value] of Object.entries(body)) form.set(path, value);
   const extras = sanitizeExtraAccessories(res, req.body);
   if (extras) form.set("extra_accessories", extras);
+  const vasPlans = await sanitizeVasPlans(res, req.body);
+  if (vasPlans) form.set("vas_plans", vasPlans);
   form.set("application.application_no", await nextApplicationNo(branch));
 
   await saveForm(res, form);
@@ -348,6 +361,8 @@ export const updateSaleForm = asyncHandler(async (req: Request, res: Response) =
   for (const [path, value] of Object.entries(body)) form.set(path, value);
   const extras = sanitizeExtraAccessories(res, req.body);
   if (extras) form.set("extra_accessories", extras);
+  const vasPlans = await sanitizeVasPlans(res, req.body);
+  if (vasPlans) form.set("vas_plans", vasPlans);
 
   // An OTP only vouches for the number it was sent to: a different number
   // means the customer has to be verified again.
@@ -621,6 +636,46 @@ export const verifyCustomerOtp = asyncHandler(async (req: Request, res: Response
 // ─── Pick-list options (Sales + Branch-Admin add, Branch-Admin removes) ──────
 
 const MAX_OPTIONS_PER_FIELD = 500;
+
+/** @route GET /api/sale-forms/stock-lookup?frame=&engine=  @access Sales, Branch-Admin */
+export const stockLookup = asyncHandler(async (req: Request, res: Response) => {
+  const branch = getUserBranch(req.user!);
+  if (!branch) fail(res, 400, "Your account is not assigned to a branch");
+  const data = await lookupStock(req.query.frame, req.query.engine, branch);
+  res.status(200).json({ success: true, data });
+});
+
+/**
+ * @route   PATCH /api/sale-forms/:id/membership  @body { membership, vas_plans }
+ * @access  Sales (own form), Finance, Branch-Admin (own branch)
+ * Warranty and membership stay editable after submission and approval — only
+ * these two fields are touched, so nothing else on a form Finance is checking
+ * can be changed through here.
+ */
+export const updateMembership = asyncHandler(async (req: Request, res: Response) => {
+  const form = await loadScoped(req, res);
+
+  const incoming = req.body?.membership;
+  if (!incoming || typeof incoming !== "object") fail(res, 400, "Send the membership choices");
+  const flags = SALE_FORM_FIELDS.membership.boolean;
+  const plans = await resolveVasPlans(req.body?.vas_plans ?? []);
+  if (!plans) fail(res, 400, "One of the selected warranty / membership plans is not valid");
+
+  for (const k of flags) form.set(`membership.${k}`, incoming[k] === true);
+  // A plan only counts while its box is ticked.
+  form.set("vas_plans", plans!.filter((p) => incoming[p.key] === true));
+  await saveForm(res, form);
+
+  res.status(200).json({ success: true, message: "Warranty and membership updated", data: form });
+});
+
+/** @route GET /api/sale-forms/vas-options?cc=  @access Sales, Branch-Admin */
+export const vasOptions = asyncHandler(async (req: Request, res: Response) => {
+  const branch = getUserBranch(req.user!);
+  if (!branch) fail(res, 400, "Your account is not assigned to a branch");
+  const data = await vasOptionsFor(branch, Number(req.query.cc));
+  res.status(200).json({ success: true, data });
+});
 
 /** @route GET /api/sale-forms/options  @access Sales, Branch-Admin (own branch) */
 export const listFormOptions = asyncHandler(async (req: Request, res: Response) => {

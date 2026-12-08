@@ -18,6 +18,14 @@ const valueAddedServiceSchema = new Schema<IValueAddedService>(
       max: [10, "Maximum 10 years coverage"],
     },
 
+    category: {
+      type: String,
+      enum: ["EW", "AMC", "JOY_CLUB", "RSA"],
+    },
+    ccMin: { type: Number, min: 0, default: 0 },
+    ccMax: { type: Number, min: 0, default: 0 },
+    recommended: { type: Boolean, default: false },
+
     priceStructure: {
       basePrice: {
         type: Number,
