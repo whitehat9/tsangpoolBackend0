@@ -1,7 +1,7 @@
 import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
 import mongoose from "mongoose";
-import { SalesReportModel } from "../../models/SalesReport";
+import { SalesReportModel, DEALER_REVENUE } from "../../models/SalesReport";
 import { SalesReportPendingModel } from "../../models/SalesReportPending";
 import { getUserBranch, isAdmin } from "../../types/user.types";
 
@@ -54,6 +54,7 @@ async function toBatchList(
     branchId: b.branchId,
     totalRecords: b.totalRecords,
     totalPayment: b.totalPayment,
+    revenue: b.revenue,
     matchedCount: b.matchedCount,
     unmatchedCount: b.unmatchedCount,
     reviewCount: b.reviewCount,
@@ -71,6 +72,7 @@ async function toBatchList(
       branchId: p.branchId,
       totalRecords: 0,
       totalPayment: 0,
+      revenue: 0,
       matchedCount: 0,
       unmatchedCount: 0,
       reviewCount: 0,
@@ -242,6 +244,7 @@ export const getSalesReportBatches = asyncHandler(
           uploadedBy: { $first: "$uploadedBy" },
           totalRecords: { $sum: 1 },
           totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+          revenue: { $sum: DEALER_REVENUE },
           matchedCount: {
             $sum: { $cond: [{ $eq: ["$matchOutcome", "matched_status_flipped"] }, 1, 0] },
           },
@@ -315,6 +318,7 @@ export const getSalesReportBatchesByDate = asyncHandler(
           uploadedBy: { $first: "$uploadedBy" },
           totalRecords: { $sum: 1 },
           totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+          revenue: { $sum: DEALER_REVENUE },
           matchedCount: {
             $sum: { $cond: [{ $eq: ["$matchOutcome", "matched_status_flipped"] }, 1, 0] },
           },
@@ -380,6 +384,7 @@ export const getSalesReportKpis = asyncHandler(
               _id: { month: { $month: "$importDate" } },
               count: { $sum: 1 },
               totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+              revenue: { $sum: DEALER_REVENUE },
             },
           },
           { $sort: { "_id.month": 1 } },
@@ -402,6 +407,7 @@ export const getSalesReportKpis = asyncHandler(
               _id: { $dateToString: { format: "%Y-%m-%d", date: "$saleDate" } },
               count: { $sum: 1 },
               totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+              revenue: { $sum: DEALER_REVENUE },
             },
           },
           { $sort: { _id: 1 } },
@@ -424,6 +430,7 @@ export const getSalesReportKpis = asyncHandler(
               },
               count: { $sum: 1 },
               totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+              revenue: { $sum: DEALER_REVENUE },
             },
           },
           { $sort: { "_id.date": 1 } },
@@ -435,6 +442,7 @@ export const getSalesReportKpis = asyncHandler(
               _id: "$purchaseType",
               count: { $sum: 1 },
               totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+              revenue: { $sum: DEALER_REVENUE },
             },
           },
         ]),
@@ -454,6 +462,7 @@ export const getSalesReportKpis = asyncHandler(
               _id: "$branchId",
               count: { $sum: 1 },
               totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+              revenue: { $sum: DEALER_REVENUE },
             },
           },
         ]),
@@ -464,6 +473,7 @@ export const getSalesReportKpis = asyncHandler(
               _id: null,
               totalRecords: { $sum: 1 },
               totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+              revenue: { $sum: DEALER_REVENUE },
               // Sales of vehicles that exist in no stock collection at all.
               // These are real sales the stock-status tiles can never show —
               // nothing was flipped to "Sold" because there was no row to
@@ -506,12 +516,14 @@ export const getSalesReportKpis = asyncHandler(
         month,
         count: found?.count ?? 0,
         totalPayment: found?.totalPayment ?? 0,
+        revenue: found?.revenue ?? 0,
       };
     });
 
     const t = totals[0] ?? {
       totalRecords: 0,
       totalPayment: 0,
+      revenue: 0,
       salesWithoutStock: 0,
       matchedStockNotFlipped: 0,
     };
@@ -523,6 +535,7 @@ export const getSalesReportKpis = asyncHandler(
         totals: {
           totalRecords: t.totalRecords,
           totalPayment: t.totalPayment,
+          revenue: t.revenue,
           salesWithoutStock: t.salesWithoutStock ?? 0,
           matchedStockNotFlipped: t.matchedStockNotFlipped ?? 0,
         },
@@ -531,17 +544,20 @@ export const getSalesReportKpis = asyncHandler(
           date: d._id,
           count: d.count,
           totalPayment: d.totalPayment,
+          revenue: d.revenue,
         })),
         dailyByPurchaseType: dailyByPurchaseType.map((d) => ({
           date: d._id.date,
           purchaseType: d._id.purchaseType || "Unspecified",
           count: d.count,
           totalPayment: d.totalPayment,
+          revenue: d.revenue,
         })),
         byPurchaseType: byPurchaseType.map((p) => ({
           purchaseType: p._id || "Unknown",
           count: p.count,
           totalPayment: p.totalPayment,
+          revenue: p.revenue,
         })),
         byOutcome: byOutcome.map((o) => ({
           outcome: o._id,
@@ -551,6 +567,7 @@ export const getSalesReportKpis = asyncHandler(
           branchId: b._id,
           count: b.count,
           totalPayment: b.totalPayment,
+          revenue: b.revenue,
         })),
       },
     });

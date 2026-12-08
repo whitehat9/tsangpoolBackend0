@@ -274,3 +274,23 @@ export const SalesReportModel = mongoose.model<ISalesReport>(
   "SalesReport",
   SalesReportSchema,
 );
+
+/**
+ * Aggregation expression for what the dealer actually earns on a sale: the
+ * ex-showroom price. Total Payment also carries insurance (paid on to the
+ * insurer) and registration (paid to the RTO / state), which are pass-through
+ * money, not dealer revenue. Taken as total minus those two so rows written
+ * before the three amounts were stored separately (no insurance /
+ * registration on them) fall back to their whole total instead of reading 0.
+ */
+export const DEALER_REVENUE = {
+  $subtract: [
+    { $ifNull: ["$totalPayment", 0] },
+    {
+      $add: [
+        { $ifNull: ["$insuranceAmount", 0] },
+        { $ifNull: ["$registrationAmount", 0] },
+      ],
+    },
+  ],
+};

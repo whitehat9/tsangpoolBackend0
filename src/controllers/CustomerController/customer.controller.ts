@@ -409,7 +409,7 @@ export const getNewCustomers = asyncHandler(
           { customerMobile: { $in: phoneNumbers } },
         ],
       })
-        .select("customerId customerMobile customerFirstName customerLastName")
+        .select("customerId customerMobile customerFirstName customerLastName modelName")
         .sort({ createdAt: -1 }),
       // Customers registered by a Finance-approved Sale Form: the form carries
       // their name and the warranty / membership plans Sales sold them.
@@ -418,7 +418,7 @@ export const getNewCustomers = asyncHandler(
         status: SALE_FORM_STATUS.FINANCE_APPROVED,
         customer_id: { $in: customerIds },
       })
-        .select("customer_id customer.name application.application_no membership vas_plans")
+        .select("customer_id customer.name application.application_no membership vas_plans vehicle.model")
         .sort({ createdAt: -1 })
         .lean(),
     ]);
@@ -447,7 +447,18 @@ export const getNewCustomers = asyncHandler(
     }
     // Keyed by BOTH id and normalized phone so either match path resolves.
     const salesNameByKey = new Map<string, string>();
+    // The sales report's Model Name, keyed the same way, so the Vehicle column
+    // reads the same model the Sales Report screen shows.
+    const salesModelByKey = new Map<string, string>();
     for (const row of salesRows) {
+      const model = (row.modelName ?? "").trim();
+      const rowPhone = normalizePhone(row.customerMobile);
+      if (model) {
+        if (row.customerId && !salesModelByKey.has(row.customerId.toString())) {
+          salesModelByKey.set(row.customerId.toString(), model);
+        }
+        if (rowPhone && !salesModelByKey.has(rowPhone)) salesModelByKey.set(rowPhone, model);
+      }
       const name = `${row.customerFirstName ?? ""} ${row.customerLastName ?? ""}`.trim();
       if (!name) continue;
       const phone = normalizePhone(row.customerMobile);
@@ -489,6 +500,16 @@ export const getNewCustomers = asyncHandler(
           };
         })(),
         sources: customerSourceTags(c, sourceIndex),
+        // Same Model Name the Sales Report shows: the assigned stock bike
+        // first (CSV stock calls it modelVariant, manual stock modelName),
+        // then the sales-report row, then the model written on the sale form.
+        modelName:
+          ((vehicleByCustomer.get(c._id.toString()) as any)?.stockConcept?.modelVariant ??
+            (vehicleByCustomer.get(c._id.toString()) as any)?.stockConcept?.modelName ??
+            salesModelByKey.get(c._id.toString()) ??
+            salesModelByKey.get(normalizePhone(c.phoneNumber) ?? "") ??
+            (saleFormByCustomer.get(c._id.toString()) as any)?.vehicle?.model ??
+            "") || null,
         hasVehicle: vehicleCustomerIds.has(c._id.toString()),
         vehicleSummary: (() => {
           const vehicle = vehicleByCustomer.get(c._id.toString()) as any;

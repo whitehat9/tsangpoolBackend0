@@ -1,6 +1,6 @@
 import asyncHandler from "express-async-handler";
 import { Request, Response } from "express";
-import { SalesReportModel } from "../../models/SalesReport";
+import { SalesReportModel, DEALER_REVENUE } from "../../models/SalesReport";
 import { SalesReportPendingModel } from "../../models/SalesReportPending";
 import { reverseSalesReportRows } from "../../service/salesReport/reverseSalesReportBatch.service";
 import { getUserBranch, getUserRole, isAdmin } from "../../types/user.types";
@@ -80,6 +80,7 @@ export const getDeletedSalesReportBatches = asyncHandler(
           uploadedBy: { $first: "$uploadedBy" },
           totalRecords: { $sum: 1 },
           totalPayment: { $sum: { $ifNull: ["$totalPayment", 0] } },
+          revenue: { $sum: DEALER_REVENUE },
           deletedBy: { $first: "$deletedBy" },
           deletedByRole: { $first: "$deletedByRole" },
           deletedAt: { $first: "$deletedAt" },
@@ -98,6 +99,7 @@ export const getDeletedSalesReportBatches = asyncHandler(
         branchId: b.branchId,
         totalRecords: b.totalRecords,
         totalPayment: b.totalPayment,
+        revenue: b.revenue,
         deletedBy: b.deletedBy,
         deletedByRole: b.deletedByRole,
         deletedAt: b.deletedAt,
