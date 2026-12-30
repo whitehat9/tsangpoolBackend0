@@ -45,7 +45,6 @@ export const ACCESSORY_KEYS = [
   "leg_guard",
   "buzzer",
   "guard",
-  "hsrp",
 ] as const;
 
 export const ACCESSORY_LABELS: Record<(typeof ACCESSORY_KEYS)[number], string> = {
@@ -61,7 +60,6 @@ export const ACCESSORY_LABELS: Record<(typeof ACCESSORY_KEYS)[number], string> =
   leg_guard: "Leg guard",
   buzzer: "Buzzer",
   guard: "Guard",
-  hsrp: "HSRP",
 };
 
 /** Single source of truth for the form body: used by the schema AND by the
@@ -97,17 +95,26 @@ export const SALE_FORM_FIELDS = {
       "engine_no",
     ],
   },
-  insurance: { boolean: ["insurance_1_plus_5_year", "insurance_5_year"] },
+  insurance: {
+    // Legacy ticks from before the year picker; still shown on older forms.
+    boolean: ["insurance_1_plus_5_year", "insurance_5_year"],
+    // insurance_years: term in years, "1"–"16". insurance_price: ₹, digits only.
+    string: ["insurance_years", "insurance_price"],
+  },
   registration: {
-    boolean: ["registration"],
-    string: ["registration_no", "application_no"],
+    // hsrp: number plate ordered; hsrp_price: ₹, digits. HSRP used to be an accessory.
+    boolean: ["registration", "hsrp"],
+    string: ["registration_no", "application_no", "registration_price", "hsrp_price"],
   },
   membership: { boolean: ["ew", "amc", "joy_club", "rsa"] },
   accessories: { boolean: ACCESSORY_KEYS },
   // Price (₹, digits) per ticked accessory, same keys as `accessories`.
   accessory_prices: { string: ACCESSORY_KEYS },
   finance: {
-    string: ["financer_name", "total_price", "finance_or_cash", "mode_of_payment"],
+    // down_payment: ₹, digits only — what the customer is paying up front (a cash
+    // sale: the cash amount, normally the whole total).
+    // mode_of_payment: legacy free text, replaced by down_payment; still shown on older forms.
+    string: ["financer_name", "total_price", "finance_or_cash", "down_payment", "mode_of_payment"],
   },
   nominee: { string: ["name", "relation"] },
   verification: {
@@ -137,7 +144,7 @@ export interface ISaleForm extends Document {
   application: Record<string, string>;
   customer: Record<string, string>;
   vehicle: Record<string, string>;
-  insurance: Record<string, boolean>;
+  insurance: Record<string, string | boolean>;
   registration: Record<string, string | boolean>;
   membership: Record<string, boolean>;
   accessories: Record<string, boolean>;
@@ -164,6 +171,9 @@ export interface ISaleForm extends Document {
     verifiedPhone?: string;
     expiresAt?: Date;
     firebaseUid?: string;
+    /** The down payment (₹) the customer confirmed as paid with this OTP; a finance
+     *  sale can only be approved for this exact amount. */
+    downPaymentConfirmed?: number;
   };
   customer_id?: mongoose.Types.ObjectId;
   /** What approval did to Stock-Inventory (StockConcept). */
@@ -257,6 +267,7 @@ const SaleFormSchema = new Schema<ISaleForm>(
       verifiedPhone: String,
       expiresAt: Date,
       firebaseUid: String,
+      downPaymentConfirmed: Number,
     },
     customer_id: { type: Schema.Types.ObjectId, ref: "BaseCustomer" },
     stockSync: {

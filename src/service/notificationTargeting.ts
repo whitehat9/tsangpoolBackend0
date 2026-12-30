@@ -204,6 +204,8 @@ export const NotificationEvents = {
     formId: string;
     customerName?: string;
     outcome: "approved" | "returned";
+    /** Finance's note — what Sales needs to fix on a returned form. */
+    remarks?: string;
   }): NotifyEvent => ({
     audiences: [{ roles: [ROLES.SALES], branch: opts.branch }],
     type: NOTIFICATION_TYPES.SALE_FORM,
@@ -211,8 +213,10 @@ export const NotificationEvents = {
       opts.outcome === "approved"
         ? "Sale form approved by finance"
         : "Sale form returned by finance",
-    body: `${opts.customerName || "A customer"}'s sale form was ${opts.outcome}.`,
-    data: { route: "/sales/sale-forms", formId: opts.formId },
+    body:
+      `${opts.customerName || "A customer"}'s sale form was ${opts.outcome}.` +
+      (opts.outcome === "returned" && opts.remarks ? ` Reason: ${opts.remarks.slice(0, 120)}` : ""),
+    data: { route: `/sales/sale-forms/${opts.formId}`, formId: opts.formId },
   }),
 
   /** Sales asked to delete a form → the branch's Branch-Admin approves. */

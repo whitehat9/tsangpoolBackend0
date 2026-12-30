@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { BaseCustomerModel } from "../models/CustomerSystem/BaseCustomer";
 import { StockConceptModel as StockConcept } from "../models/BikeSystemModel2/StockConcept";
 import { StockConceptCSVModel as StockCSV } from "../models/BikeSystemModel3/StockConceptCSV";
+import BikeModel from "../models/BikeSystemModel/Bikes";
 import type { ISaleForm } from "../models/SaleForm/SaleForm";
 
 type Outcome = NonNullable<ISaleForm["stockSync"]>["outcome"];
@@ -61,6 +62,22 @@ function csvColumn(csvData: Record<string, unknown> | undefined, rx: RegExp): st
   return "";
 }
 
+/** Ex-showroom price from the bike catalog for a stock model name, "" when none matches. */
+async function catalogPrice(model: string): Promise<string> {
+  const wanted = norm(model);
+  if (!wanted) return "";
+  const bikes = await BikeModel.find({ isActive: true, "priceBreakdown.exShowroomPrice": { $gt: 0 } })
+    .select("modelName priceBreakdown.exShowroomPrice")
+    .lean();
+  let best: { len: number; price: number } | undefined;
+  for (const b of bikes) {
+    const name = norm(b.modelName);
+    if (!name || (wanted !== name && !wanted.startsWith(`${name} `))) continue;
+    if (!best || name.length > best.len) best = { len: name.length, price: b.priceBreakdown.exShowroomPrice };
+  }
+  return best ? digits(best.price) : "";
+}
+
 /**
  * Finds the bike in the dealer stock (StockConceptCSV, then StockConcept) by
  * frame no. and/or engine no. — used to autofill the form while Sales types the
@@ -106,6 +123,11 @@ export async function lookupStock(
     type = type || sameModel?.variant || sameModel?.category || "";
     cc = cc || digits(sameModel?.engineCC);
   }
+
+  // Last resort: the bike catalog. Stock names carry the variant ("ACTIVA 125
+  // SMART OBD2B") while the catalog holds the base model ("Activa 125"), so take
+  // the longest catalog name the stock model starts with.
+  if (!price) price = await catalogPrice(model);
 
   const status = csv?.stockStatus.status ?? concept!.stockStatus.status;
   const branchId = csv?.stockStatus.branchId ?? concept!.stockStatus.branchId;
