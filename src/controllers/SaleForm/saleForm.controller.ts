@@ -77,7 +77,7 @@ function sanitizeBody(body: any): Record<string, string | boolean> {
 /** Digits-only / upper-case-alphanumeric clean-up, so a pasted "ME4JK44 0LTW 115 627"
  *  or "9876 543 210" is stored without separators. */
 function normaliseFormats(out: Record<string, string | boolean>) {
-  for (const k of ["customer.mobile_no", "customer.pin_code", "vehicle.ex_showroom_price", "vehicle.cc", "finance.total_price", "insurance.insurance_price", "registration.registration_price"])
+  for (const k of ["customer.mobile_no", "customer.pin_code", "vehicle.ex_showroom_price", "vehicle.cc", "finance.total_price", "finance.down_payment", "insurance.insurance_years", "insurance.insurance_price", "registration.registration_price", "registration.hsrp_price"])
     if (typeof out[k] === "string") out[k] = (out[k] as string).replace(/\D/g, "");
   for (const k of Object.keys(out))
     if (k.startsWith("accessory_prices.") && typeof out[k] === "string") out[k] = (out[k] as string).replace(/\D/g, "");
@@ -96,9 +96,12 @@ const FORMAT_RULES: [path: string, rx: RegExp, message: string][] = [
     /^\d{1,5}$/,
     `${ACCESSORY_LABELS[k]} price can be at most 5 digits`,
   ]),
+  ["insurance.insurance_years", /^([1-9]|1[0-6])$/, "Insurance term must be 1 to 16 years"],
   ["insurance.insurance_price", /^\d{1,7}$/, "Insurance price can be at most 7 digits"],
   ["registration.registration_price", /^\d{1,7}$/, "Registration price can be at most 7 digits"],
+  ["registration.hsrp_price", /^\d{1,5}$/, "HSRP price can be at most 5 digits"],
   ["finance.total_price", /^\d{1,8}$/, "Total price can be at most 8 digits"],
+  ["finance.down_payment", /^\d{1,8}$/, "Total down payment can be at most 8 digits"],
   ["vehicle.cc", /^\d{2,4}$/, "Engine CC must be 2 to 4 digits"],
   ["vehicle.frame_no", /^[A-HJ-NPR-Z0-9]{17}$/, "Frame number must be 17 letters/digits (no I, O or Q)"],
   ["vehicle.engine_no", /^([A-Z0-9]{13}|[A-Z0-9]{15})$/, "Engine number must be 13 or 15 letters/digits"],
@@ -423,11 +426,13 @@ export const financeReviewSaleForm = asyncHandler(async (req: Request, res: Resp
 
   let stockOutcome: string | undefined;
   if (action === "approve") {
-    // A cash sale has no down payment — nothing to enter or validate.
+    // Finance sale: the down payment is required. Cash sale: the cash paid is
+    // optional, but once given it is checked the same way.
     const isCash = form.get("finance.finance_or_cash") === "Cash";
-    const amount = isCash ? undefined : Number(downPaymentAmount);
+    const blank = downPaymentAmount === "" || downPaymentAmount == null;
+    const amount = isCash && blank ? undefined : Number(downPaymentAmount);
     if (amount !== undefined) {
-      if (downPaymentAmount === "" || downPaymentAmount == null || !Number.isFinite(amount) || amount < 0)
+      if (blank || !Number.isFinite(amount) || amount < 0)
         fail(res, 400, "Enter the down payment amount (0 or more)");
       if (amount > 999999) fail(res, 400, "Down payment can be at most 6 digits (₹9,99,999)");
     }
@@ -441,6 +446,15 @@ export const financeReviewSaleForm = asyncHandler(async (req: Request, res: Resp
         fail(res, 409, "Verify the customer's OTP before approving");
       if (!sig.expiresAt || sig.expiresAt.getTime() < Date.now())
         fail(res, 410, "The customer's OTP signature has expired (12 hours) — verify again");
+      // The OTP is the customer agreeing this amount (down payment or cash) was paid.
+      if (amount !== undefined && sig.downPaymentConfirmed !== amount)
+        fail(
+          res,
+          409,
+          sig.downPaymentConfirmed == null
+            ? "The customer hasn't confirmed the payment — verify the OTP again"
+            : `The customer confirmed a payment of ₹${sig.downPaymentConfirmed.toLocaleString("en-IN")} — verify the OTP again for the new amount`,
+        );
 
       const customer = await registerSaleCustomer(phone, sig.firebaseUid);
       form.customer_id = new mongoose.Types.ObjectId(String(customer!._id));
@@ -601,8 +615,9 @@ const MAX_AUTH_AGE_S = 10 * 60;
 
 /**
  * @route   POST /api/sale-forms/:id/customer-otp/verify
- * @body    { idToken } — Firebase ID token from the phone sign-in Finance ran
- *          in the browser (the SMS code went to the customer's phone).
+ * @body    { idToken, downPaymentAmount? } — Firebase ID token from the phone sign-in
+ *          Finance ran in the browser (the SMS code went to the customer's phone), and on
+ *          a finance sale the down payment the customer is confirming as paid.
  * @access  Finance (own branch)
  */
 export const verifyCustomerOtp = asyncHandler(async (req: Request, res: Response) => {
@@ -611,6 +626,17 @@ export const verifyCustomerOtp = asyncHandler(async (req: Request, res: Response
 
   const phone = String(form.get("customer.mobile_no") ?? "");
   if (!/^[6-9]\d{9}$/.test(phone)) fail(res, 400, "The form has no valid customer mobile number");
+
+  // Same rule as approval: required on a finance sale, optional cash paid on a cash sale.
+  let downPaymentConfirmed: number | undefined;
+  const raw = req.body?.downPaymentAmount;
+  const blank = raw === "" || raw == null;
+  if (!(blank && form.get("finance.finance_or_cash") === "Cash")) {
+    downPaymentConfirmed = Number(raw);
+    if (blank || !Number.isFinite(downPaymentConfirmed) || downPaymentConfirmed < 0)
+      fail(res, 400, "Enter the down payment before verifying the customer");
+    if (downPaymentConfirmed > 999999) fail(res, 400, "Down payment can be at most 6 digits (₹9,99,999)");
+  }
 
   // Development shortcut: skips the SMS. Only when the server itself runs with
   // NODE_ENV=development (set explicitly in its .env) — an unset or production
@@ -622,6 +648,7 @@ export const verifyCustomerOtp = asyncHandler(async (req: Request, res: Response
       verifiedAt: now,
       verifiedPhone: phone,
       expiresAt: new Date(now.getTime() + SIGNATURE_TTL_MS),
+      downPaymentConfirmed,
     };
     await form.save();
     res.status(200).json({
@@ -652,6 +679,7 @@ export const verifyCustomerOtp = asyncHandler(async (req: Request, res: Response
     verifiedPhone: phone,
     expiresAt: new Date(now.getTime() + SIGNATURE_TTL_MS),
     firebaseUid: decoded.uid,
+    downPaymentConfirmed,
   };
   await form.save();
   res.status(200).json({
@@ -828,8 +856,10 @@ export const exportSalesRecords = asyncHandler(async (req: Request, res: Respons
     ["Frame no", (f) => f.vehicle?.frame_no],
     ["Engine no", (f) => f.vehicle?.engine_no],
     ["Ex-showroom price", (f) => f.vehicle?.ex_showroom_price],
+    ["Insurance years", (f) => f.insurance?.insurance_years],
     ["Insurance price", (f) => f.insurance?.insurance_price],
     ["Registration price", (f) => f.registration?.registration_price],
+    ["HSRP price", (f) => (f.registration?.hsrp ? f.registration?.hsrp_price : "")],
     [
       "Accessories",
       (f) => accessoryLines(f).map((a) => (a.price ? `${a.name} ₹${a.price}` : a.name)).join("; "),
@@ -837,7 +867,8 @@ export const exportSalesRecords = asyncHandler(async (req: Request, res: Respons
     ["Accessories total", (f) => accessoryLines(f).reduce((sum, a) => sum + (Number(a.price) || 0), 0)],
     ["Finance / Cash", (f) => f.finance?.finance_or_cash],
     ["Financer", (f) => f.finance?.financer_name],
-    ["Mode of payment", (f) => f.finance?.mode_of_payment],
+    // Finance sale: the down payment. Cash sale: the cash the customer is paying.
+    ["Down payment / cash paid", (f) => f.finance?.down_payment],
     ["Down payment", (f) => f.financeReview?.downPaymentAmount],
     ["Approved by", (f) => f.financeReview?.reviewedByName],
     ["Customer OTP verified", (f) => f.customerOtp?.verifiedAt?.toISOString()],

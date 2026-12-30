@@ -17,6 +17,7 @@
     "invoice:verify": "ts-node src/scripts/verifyServiceInvoicePdf.ts",
     "invoice:verify:e2e": "ts-node src/scripts/verifyServiceInvoiceImport.ts",
     "invoice:migrate-pending": "ts-node src/scripts/migratePendingStock.ts",
+    "sale-form:migrate-hsrp": "ts-node src/scripts/migrateHsrpToRegistration.ts",
     "visitor:seed": "ts-node src/scripts/seedVisitorCount.ts",
     "admin:seed": "ts-node src/scripts/seedSuperAdmin.ts",
     "vas:seed": "ts-node src/scripts/seedVasPlans.ts",
